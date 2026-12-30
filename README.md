@@ -19,7 +19,7 @@ Synology didn’t add them. This extension does.
 - `1` - `5`: Rate photo (1-5 stars)
 
 **Inside the Add to Album dialog:**
-- `a`-`z`: Jump to the first album starting with that letter (or the next alphabetically if none match)
+- `a`-`z`: Jump to the first album starting with that letter (or the next alphabetically if none match), ignoring accents
 - `↑` / `↓`: Navigate albums (wraps from last to first and vice versa) — each album is selected as you land on it
 - `Enter`: Confirm add to Album (click OK)
 

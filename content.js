@@ -8,6 +8,31 @@ function findButton(selector, text) {
   return null;
 }
 
+// Clicks an item in one of Synology's menus, and returns whether it was found.
+//
+// In the single-photo view, the "..." menu has to be opened first. Synology
+// flips a "menu is open" switch on every open and close, and ignores the left
+// and right arrows while it is on. Choosing an item counts as a close, so
+// clicking an item in a menu that was never opened leaves the switch on.
+function clickMenuItem(selector, text) {
+  const item = findButton(selector, text);
+  if (!item) return false;
+
+  const moreButton = document
+    .querySelector('.synofoto-lightbox-toolbar-right-button .more-dark-btn-icon')
+    ?.closest('button');
+  const inMoreMenu = item.closest('[data-testid="lightbox-toolbar-more-button-menu"]');
+  // A closed menu is parked off the left edge of the screen
+  if (moreButton && inMoreMenu && item.getBoundingClientRect().right < 0) {
+    moreButton.click();
+    // Opening the menu rebuilds its items, so wait and find the item again
+    setTimeout(() => findButton(selector, text)?.click(), 50);
+  } else {
+    item.click();
+  }
+  return true;
+}
+
 // Action: Select All (Ctrl + A)
 function selectAll() {
   const checkboxes = document.querySelectorAll('.synofoto-selectable-checkbox');
@@ -30,13 +55,11 @@ function selectAll() {
 
 // Action: Add Tags (Shift + T)
 function addTags() {
-  const editTagsButton = findButton('button.synofoto-menu-text-button', 'Edit tags');
-  if (editTagsButton) {
-    editTagsButton.click();
-  } else {
+  if (!clickMenuItem('button.synofoto-menu-text-button', 'Edit tags')) {
     const infoButton = document.querySelector('.synofoto-lightbox-toolbar-right-button[data-tooltip-content="Information"]');
     if (infoButton) {
-      infoButton.click();
+      // Clicking again would close a panel that is already open
+      if (!document.querySelector('.synofoto-lightbox-info-panel-container.expended')) infoButton.click();
       setTimeout(() => {
         const input = document.querySelector('.synofoto__input[placeholder*="tags"]');
         if (input) input.focus();
@@ -47,8 +70,7 @@ function addTags() {
 
 // Action: Rotate (Shift + R)
 function rotate() {
-  const rotateButton = findButton('.synofoto-menu-text-button', 'Rotate');
-  if (rotateButton) rotateButton.click();
+  clickMenuItem('.synofoto-menu-text-button', 'Rotate');
 }
 
 // Action: Add to Album (Shift + A)
@@ -57,8 +79,7 @@ function addToAlbum() {
   if (selectionButton) {
     selectionButton.click();
   } else {
-    const lightboxButton = findButton('.synofoto-menu-text-button', 'Add to album');
-    if (lightboxButton) lightboxButton.click();
+    clickMenuItem('.synofoto-menu-text-button', 'Add to album');
   }
 }
 
@@ -75,10 +96,7 @@ function deleteDialog() {
 
 // Action: Download (Shift + D)
 function download() {
-  const selectViewDownloadButton = findButton('.synofoto-menu-text-button', 'Original')
-  if (selectViewDownloadButton) {
-    selectViewDownloadButton.click();
-  }
+  clickMenuItem('.synofoto-menu-text-button', 'Original');
 }
 
 // Action: Change View (Shift + Tab)
@@ -100,7 +118,17 @@ function ratePhoto(rating) {
 
 // --- Album dialog navigation ---
 
-let _albumNavIndex = -1;
+// The Add to Album list only puts the albums on screen into the page, and loads
+// more as you scroll, so finding one means scrolling through the list.
+
+let _albumSearch = 0; // A newer key press cancels an older search
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Lower case without accents, so "É" is found by pressing E
+const plainName = text => text.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+const albumName = item => plainName(item.querySelector('.synofoto-album-list-name').textContent);
 
 function getAlbumItems() {
   return Array.from(document.querySelectorAll(
@@ -113,43 +141,93 @@ function isAlbumDialogOpen() {
 }
 
 function selectAlbumItem(item) {
-  item.click();
-  item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  // Clicking the selected album again would deselect it
+  if (!item.classList.contains('synofoto-album-list-item-selected')) item.click();
+  item.scrollIntoView({ block: 'nearest' });
 }
 
-function navigateAlbumByLetter(letter) {
-  const items = getAlbumItems();
-  if (items.length === 0) return false;
-
-  const names = items.map(item =>
-    item.querySelector('.synofoto-album-list-name').textContent.trim().toLowerCase()
-  );
-  const lowerLetter = letter.toLowerCase();
-
-  let targetIndex = names.findIndex(name => name.startsWith(lowerLetter));
-  if (targetIndex === -1) {
-    targetIndex = names.findIndex(name => name > lowerLetter);
+// The box around the albums that scrolls
+function albumScroller(item) {
+  for (let el = item.parentElement; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
   }
-  if (targetIndex === -1) targetIndex = 0;
-
-  _albumNavIndex = targetIndex;
-  selectAlbumItem(items[targetIndex]);
-  return true;
+  return null;
 }
 
-function navigateAlbumByArrow(direction) {
-  const items = getAlbumItems();
-  if (items.length === 0) { _albumNavIndex = -1; return false; }
+const atBottom = list => list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
 
-  if (_albumNavIndex === -1) {
-    _albumNavIndex = direction === 'down' ? 0 : items.length - 1;
+// Goes to the first album starting with the letter, or else the next one
+// alphabetically, or else stays at the top
+async function navigateAlbumByLetter(letter) {
+  const search = ++_albumSearch;
+  const wanted = plainName(letter);
+  const list = albumScroller(getAlbumItems()[0]);
+  if (list) {
+    list.scrollTop = 0;
+    await wait(80);
+  }
+
+  let nextBest = null; // Where to go if nothing starts with the letter
+  while (search === _albumSearch) {
+    const items = getAlbumItems();
+    const match = items.find(item => albumName(item).startsWith(wanted));
+    if (match) return selectAlbumItem(match);
+
+    if (!nextBest) {
+      const later = items.find(item => albumName(item).localeCompare(wanted) > 0);
+      if (later) nextBest = { name: albumName(later), scrollTop: list?.scrollTop };
+    }
+
+    if (!list) break;
+    if (atBottom(list)) {
+      // Give the next batch of albums time to load
+      const height = list.scrollHeight;
+      await wait(700);
+      if (list.scrollHeight === height) break;
+    }
+    list.scrollTop += list.clientHeight * 0.8;
+    await wait(80);
+  }
+
+  if (search !== _albumSearch) return;
+  if (list) {
+    list.scrollTop = nextBest?.scrollTop ?? 0;
+    await wait(80);
+  }
+  const items = getAlbumItems();
+  const fallback = items.find(item => albumName(item) === nextBest?.name) || items[0];
+  if (search === _albumSearch && fallback) selectAlbumItem(fallback);
+}
+
+// Moves from the selected album to the one above or below, wrapping at the ends
+async function navigateAlbumByArrow(direction) {
+  const search = ++_albumSearch;
+  const step = direction === 'down' ? 1 : -1;
+  const edge = items => items[direction === 'down' ? 0 : items.length - 1];
+
+  let items = getAlbumItems();
+  const selected = items.find(item => item.classList.contains('synofoto-album-list-item-selected'));
+  if (!selected) return selectAlbumItem(edge(items));
+
+  const next = items[items.indexOf(selected) + step];
+  if (next) return selectAlbumItem(next);
+
+  const list = albumScroller(selected);
+  if (!list) return selectAlbumItem(edge(items));
+
+  const atEnd = direction === 'down' ? atBottom(list) : list.scrollTop <= 0;
+  if (atEnd) {
+    list.scrollTop = direction === 'down' ? 0 : list.scrollHeight;
   } else {
-    _albumNavIndex = direction === 'down' ? _albumNavIndex + 1 : _albumNavIndex - 1;
-    _albumNavIndex = ((_albumNavIndex % items.length) + items.length) % items.length;
+    list.scrollTop += step * selected.offsetHeight;
   }
+  await wait(80);
+  if (search !== _albumSearch) return;
 
-  selectAlbumItem(items[_albumNavIndex]);
-  return true;
+  items = getAlbumItems();
+  if (atEnd) return selectAlbumItem(edge(items));
+  const after = items[items.findIndex(item => item.classList.contains('synofoto-album-list-item-selected')) + step];
+  if (after) selectAlbumItem(after);
 }
 
 // Action: Confirm OK dialog (Enter)
@@ -161,8 +239,7 @@ function confirmOk() {
 
 // Action: Tag People (Shift + P)
 function tagPeople() {
-  const button = findButton('button.synofoto-menu-text-button', 'Tag people');
-  if (button) button.click();
+  clickMenuItem('button.synofoto-menu-text-button', 'Tag people');
 }
 
 // Map key to actions (Shift + {Key})
@@ -177,8 +254,18 @@ const actions = {
   'Backspace': deleteDialog,
 };
 
+// The extension injects into every page (Synology NAS URLs vary per user, so
+// there's no fixed URL pattern to scope the content script to). Only act if
+// this page is actually a Synology Photos app instance, otherwise the global
+// listener below would swallow keystrokes (e.g. Shift+T) on unrelated tabs.
+function isSynologyPhotosPage() {
+  return !!document.querySelector('[class*="synofoto"]');
+}
+
 // Add the keydown event listener
 document.addEventListener('keydown', (event) => {
+  if (!isSynologyPhotosPage()) return;
+
   if (
       event.target.tagName === 'INPUT'
       || event.target.tagName === 'TEXTAREA'
