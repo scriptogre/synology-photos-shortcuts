@@ -8,6 +8,13 @@ Since 2021, Synology Photos users requested keyboard shortcuts:
 
 Synology didn’t add them. This extension does.
 
+**Sorting photos (timeline, folder, and album views):**
+- Each rated photo shows its star count in the bottom left.
+- 1-star photos get a red outline, and unrated photos get a see-through yellow tint.
+- The ★ button hides or shows all of these.
+
+**Shortcuts:**
+
 - `Cmd + A` (Mac) / `Ctrl + A` (Windows): Select all
 - `Shift + Delete` / `Shift + Backspace`: Delete photo (with confirmation)
 - `Shift + R`: Rotate clockwise
