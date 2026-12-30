@@ -165,6 +165,109 @@ function tagPeople() {
   if (button) button.click();
 }
 
+// --- Video controls, single-photo view ---
+
+// Videos report no frame rate, so a frame is taken to be 1/30 of a second
+const FRAME = 1 / 30;
+
+function seekTo(video, seconds) {
+  // The length is unknown (NaN) until the video has started to load
+  video.currentTime = Math.max(0, Math.min(seconds, video.duration || seconds));
+}
+
+function stepFrames(video, frames) {
+  video.pause();
+  seekTo(video, video.currentTime + frames * FRAME);
+}
+
+function togglePlay(video) {
+  if (video.paused) video.play();
+  else video.pause();
+}
+
+// Briefly shows the volume over the video. It goes inside the player, so it is
+// also seen in full screen.
+let _volumeTimer;
+
+function showVolume(video) {
+  const player = video.closest('.video-js') || video.parentElement;
+  let label = player.querySelector('.spr-volume');
+  if (!label) {
+    label = document.createElement('div');
+    label.className = 'spr-volume';
+    label.style.cssText = 'position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);'
+      + 'padding:10px 18px; border-radius:8px; background:rgba(0,0,0,0.7); color:#fff;'
+      + 'font:600 22px/1.3 sans-serif; pointer-events:none; z-index:10;';
+    player.appendChild(label);
+  }
+  label.textContent = video.muted ? 'Muted' : `Volume ${Math.round(video.volume * 100)}%`;
+  clearTimeout(_volumeTimer);
+  _volumeTimer = setTimeout(() => label.remove(), 1200);
+}
+
+function changeVolume(video, change) {
+  video.muted = false;
+  video.volume = Math.max(0, Math.min(video.volume + change, 1));
+  showVolume(video);
+}
+
+function toggleMute(video) {
+  video.muted = !video.muted;
+  showVolume(video);
+}
+
+function toggleFullscreen(video) {
+  // The player's own button keeps its picture in step. It is not always there.
+  const player = video.closest('.video-js') || video;
+  const button = player.querySelector?.('.vjs-fullscreen-control');
+  if (button) button.click();
+  else if (document.fullscreenElement) document.exitFullscreen();
+  else player.requestFullscreen();
+}
+
+const videoKeys = {
+  ' ': togglePlay,
+  'k': togglePlay,
+  'j': video => seekTo(video, video.currentTime - 10),
+  'l': video => seekTo(video, video.currentTime + 10),
+  ',': video => stepFrames(video, -1),
+  '.': video => stepFrames(video, 1),
+  '<': video => stepFrames(video, -10),
+  '>': video => stepFrames(video, 10),
+  '0': video => seekTo(video, 0),
+  'Home': video => seekTo(video, 0),
+  'End': video => seekTo(video, video.duration),
+  'ArrowUp': video => changeVolume(video, 0.1),
+  'ArrowDown': video => changeVolume(video, -0.1),
+  'm': toggleMute,
+  'f': toggleFullscreen,
+};
+
+// Handles a key while a video is open, and returns whether it did
+function handleVideoKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return false;
+  const video = document.querySelector('.video-js-container video');
+  if (!video || document.querySelector('.synofoto-general-dialog-footer')) return false;
+
+  // The player keeps the arrows to itself once it has been clicked, so press
+  // the app's previous and next buttons
+  if (!event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const side = event.key === 'ArrowLeft' ? 'prev' : 'next';
+    const button = document.querySelector(`[data-testid="lightbox-${side}-item"]`);
+    if (!button) return false;
+    button.click();
+    return true;
+  }
+
+  // < and > are typed with Shift. Shift with a letter is left alone, for the
+  // other shortcuts. Caps Lock is ignored.
+  if (event.shiftKey && event.key !== '<' && event.key !== '>') return false;
+  const action = videoKeys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (!action) return false;
+  action(video);
+  return true;
+}
+
 // Map key to actions (Shift + {Key})
 const actions = {
   'T': addTags,
@@ -177,8 +280,18 @@ const actions = {
   'Backspace': deleteDialog,
 };
 
+// The extension injects into every page (Synology NAS URLs vary per user, so
+// there's no fixed URL pattern to scope the content script to). Only act if
+// this page is actually a Synology Photos app instance, otherwise the global
+// listener below would swallow keystrokes (e.g. Shift+T) on unrelated tabs.
+function isSynologyPhotosPage() {
+  return !!document.querySelector('[class*="synofoto"]');
+}
+
 // Add the keydown event listener
 document.addEventListener('keydown', (event) => {
+  if (!isSynologyPhotosPage()) return;
+
   if (
       event.target.tagName === 'INPUT'
       || event.target.tagName === 'TEXTAREA'
@@ -197,6 +310,13 @@ document.addEventListener('keydown', (event) => {
       navigateAlbumByLetter(event.key);
       return;
     }
+  }
+
+  if (!isAlbumDialogOpen() && handleVideoKey(event)) {
+    // Stop here, or the player or the app would act on the same key again
+    event.preventDefault();
+    event.stopPropagation();
+    return;
   }
 
   if (event.shiftKey) {

@@ -18,6 +18,20 @@ Synology didn’t add them. This extension does.
 - `Shift + Tab`: Switch folder / timeline view
 - `1` - `5`: Rate photo (1-5 stars)
 
+**While a video is open (single-photo view):**
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` / `K` | Play or pause |
+| `←` / `→` | Previous or next item |
+| `J` / `L` | Back or forward 10 seconds |
+| `,` / `.` | Back or forward one frame (assumes 30 frames per second) |
+| `<` / `>` | Back or forward 10 frames |
+| `0` or `Home` / `End` | Jump to the start or end |
+| `↑` / `↓` | Volume up or down, shown on the video |
+| `M` | Mute or unmute |
+| `F` | Full screen |
+
 **Inside the Add to Album dialog:**
 - `a`-`z`: Jump to the first album starting with that letter (or the next alphabetically if none match)
 - `↑` / `↓`: Navigate albums (wraps from last to first and vice versa) — each album is selected as you land on it
