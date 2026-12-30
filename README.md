@@ -14,12 +14,15 @@ Synology didn’t add them. This extension does.
 - `Shift + D`: Download (original, not compressed)
 - `Shift + T`: Add tags
 - `Shift + P`: Tag people
+- `Shift + F`: Add / remove favorite (single-photo view), with a heart shown in the information panel
+- `Shift + I`: Open / close the information panel (single-photo view)
+- `Shift + K`: Keep this, delete rest
 - `Shift + A`: Add to album
 - `Shift + Tab`: Switch folder / timeline view
 - `1` - `5`: Rate photo (1-5 stars)
 
 **Inside the Add to Album dialog:**
-- `a`-`z`: Jump to the first album starting with that letter (or the next alphabetically if none match)
+- `a`-`z`: Jump to the first album starting with that letter (or the next alphabetically if none match), ignoring accents
 - `↑` / `↓`: Navigate albums (wraps from last to first and vice versa) — each album is selected as you land on it
 - `Enter`: Confirm add to Album (click OK)
 

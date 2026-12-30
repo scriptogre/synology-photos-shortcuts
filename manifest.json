@@ -11,6 +11,10 @@
   },
   "content_scripts": [{
     "matches": ["<all_urls>"],
+    "js": ["favorite.js"],
+    "world": "MAIN"
+  }, {
+    "matches": ["<all_urls>"],
     "js": ["content.js"]
   }]
 }
